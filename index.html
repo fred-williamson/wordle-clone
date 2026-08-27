@@ -73,8 +73,10 @@
 
   function createGrid(){
     boardEl.innerHTML = "";
-    board = Array.from({length:ROWS}, ()=>Array.from({length:COLS},""));
-    state = Array.from({length:ROWS}, ()=>Array.from({length:COLS},"empty"));
+    // FIX: Array.from mapFn must be a function. Previously we passed a string ("") which caused
+    // "string \"\" is not a function" TypeError in some browsers.
+    board = Array.from({length:ROWS}, () => Array.from({length:COLS}, () => ""));
+    state = Array.from({length:ROWS}, () => Array.from({length:COLS}, () => "empty"));
     for(let r=0;r<ROWS;r++){
       const rowEl = document.createElement("div");
       rowEl.className = "row";
