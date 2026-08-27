@@ -1,0 +1,259 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1" />
+  <title>Wordle Clone (Demo)</title>
+  <style>
+    :root{
+      --bg:#121213; --tile:#3a3a3c; --text:#d7dadc;
+      --absent:#3a3a3c; --present:#b59f3b; --correct:#538d4e;
+      --key:#818384; --key-text:#ffffff;
+      font-family:system-ui,Segoe UI,Roboto,Helvetica,Arial,sans-serif;
+    }
+    html,body{height:100%; margin:0; background:var(--bg); color:var(--text); display:flex; align-items:center; justify-content:center;}
+    .game{max-width:520px; width:100%; padding:20px; box-sizing:border-box; text-align:center;}
+    h1{margin:0 0 10px; font-size:20px;}
+    #board{display:grid; grid-template-rows:repeat(6,1fr); gap:8px; margin:14px 0;}
+    .row{display:grid; grid-template-columns:repeat(5,1fr); gap:8px;}
+    .tile{height:64px; background:var(--tile); display:flex; align-items:center; justify-content:center; font-weight:700; font-size:28px; text-transform:uppercase; border-radius:6px; user-select:none;}
+    .tile.filled{border:2px solid rgba(255,255,255,0.06);} 
+    .tile.correct{background:var(--correct); color:#fff; border: none;}
+    .tile.present{background:var(--present); color:#fff; border: none;}
+    .tile.absent{background:var(--absent); color:#fff; border: none; opacity:0.9;}
+    #keyboard{margin-top:12px; display:flex; flex-direction:column; gap:8px; align-items:center;}
+    .key-row{display:flex; gap:6px;}
+    .key{padding:10px 12px; min-width:40px; background:var(--key); color:var(--key-text); border-radius:4px; cursor:pointer; user-select:none; font-weight:600;}
+    .key.wide{min-width:64px;}
+    .key.correct{background:var(--correct); color:#fff;}
+    .key.present{background:var(--present); color:#fff;}
+    .key.absent{background:var(--absent); color:#fff;}
+    #message{height:28px; margin-top:12px;}
+    #controls{margin-top:10px; display:flex; gap:8px; justify-content:center;}
+    button{background:#222; color:#fff; border:1px solid rgba(255,255,255,0.06); padding:8px 12px; border-radius:6px; cursor:pointer;}
+    @media (max-width:420px){
+      .tile{height:52px; font-size:22px;}
+    }
+  </style>
+</head>
+<body>
+  <div class="game" role="application" aria-label="Wordle clone">
+    <h1>Wordle Clone (Demo)</h1>
+    <div id="board" aria-hidden="false"></div>
+    <div id="keyboard" aria-hidden="false"></div>
+    <div id="message" role="status" aria-live="polite"></div>
+    <div id="controls">
+      <button id="newBtn">New Game</button>
+      <button id="revealBtn">Reveal Answer</button>
+    </div>
+  </div>
+
+<script>
+(() => {
+  // Small sample solution/guess list for the demo (all 5-letter lowercase)
+  const WORDS = ["apple","grape","mango","peach","berry","lemon","melon","chess","table","chair","plane","train","drink","spice","sound","light","flame","brave","smile","cloud"];
+  // For validation we allow guesses from the same list in this demo.
+  const VALID = new Set(WORDS);
+
+  const ROWS = 6, COLS = 5;
+  let answer = "";
+  let row = 0, col = 0;
+  let board = []; // rows x cols characters or ""
+  let state = []; // "empty" | "filled" | "correct" | "present" | "absent"
+  const boardEl = document.getElementById("board");
+  const keyboardEl = document.getElementById("keyboard");
+  const msgEl = document.getElementById("message");
+
+  function pickAnswer(){
+    answer = WORDS[Math.floor(Math.random()*WORDS.length)];
+    // console.log("answer", answer);
+  }
+
+  function createGrid(){
+    boardEl.innerHTML = "";
+    board = Array.from({length:ROWS}, ()=>Array.from({length:COLS},""));
+    state = Array.from({length:ROWS}, ()=>Array.from({length:COLS},"empty"));
+    for(let r=0;r<ROWS;r++){
+      const rowEl = document.createElement("div");
+      rowEl.className = "row";
+      for(let c=0;c<COLS;c++){
+        const tile = document.createElement("div");
+        tile.className = "tile";
+        tile.dataset.r = r; tile.dataset.c = c;
+        rowEl.appendChild(tile);
+      }
+      boardEl.appendChild(rowEl);
+    }
+  }
+
+  function buildKeyboard(){
+    const rows = ["qwertyuiop","asdfghjkl","zxcvbnm"];
+    keyboardEl.innerHTML = "";
+    rows.forEach((r, idx) => {
+      const rowDiv = document.createElement("div");
+      rowDiv.className = "key-row";
+      if(idx===2){
+        const enter = makeKey("Enter","Enter","wide");
+        rowDiv.appendChild(enter);
+      }
+      for(const ch of r){
+        rowDiv.appendChild(makeKey(ch.toUpperCase(), ch));
+      }
+      if(idx===2){
+        const back = makeKey("⌫","Backspace","wide");
+        rowDiv.appendChild(back);
+      }
+      keyboardEl.appendChild(rowDiv);
+    });
+  }
+
+  function makeKey(label, value, extra=""){
+    const k = document.createElement("div");
+    k.className = "key " + extra;
+    k.textContent = label;
+    k.tabIndex = 0;
+    k.dataset.key = value;
+    k.addEventListener("click", ()=>handleKey(value));
+    return k;
+  }
+
+  function setMessage(text, timeout=2500){
+    msgEl.textContent = text;
+    if(timeout>0){
+      clearTimeout(msgEl._t);
+      msgEl._t = setTimeout(()=>{ if(msgEl.textContent===text) msgEl.textContent = ""; }, timeout);
+    }
+  }
+
+  function handleKey(key){
+    if(row>=ROWS) return;
+    if(key === "Enter"){
+      submitGuess();
+      return;
+    }
+    if(key === "Backspace"){
+      backspace();
+      return;
+    }
+    if(/^[a-z]$/.test(key)){
+      if(col < COLS){
+        placeLetter(key);
+      }
+    }
+  }
+
+  function placeLetter(letter){
+    board[row][col] = letter;
+    state[row][col] = "filled";
+    updateTile(row,col);
+    col++;
+  }
+
+  function backspace(){
+    if(col>0){
+      col--;
+      board[row][col] = "";
+      state[row][col] = "empty";
+      updateTile(row,col);
+    }
+  }
+
+  function submitGuess(){
+    if(col < COLS){ setMessage("Not enough letters"); return; }
+    const guess = board[row].join("");
+    if(!VALID.has(guess)){
+      setMessage("Not in word list");
+      return;
+    }
+    // Evaluate guess
+    const result = evaluateGuess(guess, answer);
+    // apply result to UI and keyboard
+    for(let c=0;c<COLS;c++){
+      state[row][c] = result[c];
+      animateTile(row,c);
+      updateTile(row,c);
+      updateKey(board[row][c], result[c]);
+    }
+    if(result.every(r => r==="correct")){
+      setMessage("You win! 🎉", 4000);
+      row = ROWS; // block further input
+      return;
+    }
+    row++;
+    col = 0;
+    if(row === ROWS){
+      setMessage("Game over — answer: " + answer.toUpperCase(), 6000);
+    }
+  }
+
+  function evaluateGuess(guess, answer){
+    // Returns array of "correct"/"present"/"absent"
+    const res = Array(COLS).fill("absent");
+    const a = answer.split("");
+    const g = guess.split("");
+    // First pass: correct
+    for(let i=0;i<COLS;i++){
+      if(g[i] === a[i]){ res[i] = "correct"; a[i] = null; g[i] = null; }
+    }
+    // Second pass: present
+    for(let i=0;i<COLS;i++){
+      if(g[i] && a.includes(g[i])){
+        res[i] = "present";
+        a[a.indexOf(g[i])] = null;
+      }
+    }
+    return res;
+  }
+
+  function updateTile(r,c){
+    const tile = boardEl.children[r].children[c];
+    tile.textContent = board[r][c] ? board[r][c].toUpperCase() : "";
+    tile.classList.toggle("filled", state[r][c] === "filled");
+  }
+
+  function animateTile(r,c){
+    const tile = boardEl.children[r].children[c];
+    tile.style.transform = "scale(1.05)";
+    setTimeout(()=>tile.style.transform = "", 120);
+  }
+
+  function updateKey(letter, res){
+    const key = Array.from(document.querySelectorAll(".key")).find(k => k.dataset.key === letter);
+    if(!key) return;
+    // priority: correct > present > absent
+    if(res === "correct"){ key.classList.remove("present","absent"); key.classList.add("correct"); }
+    else if(res === "present"){ if(!key.classList.contains("correct")){ key.classList.remove("absent"); key.classList.add("present"); } }
+    else { if(!key.classList.contains("correct") && !key.classList.contains("present")) key.classList.add("absent"); }
+  }
+
+  // Physical keyboard
+  window.addEventListener("keydown", (e) => {
+    if(row>=ROWS) return;
+    const k = e.key;
+    if(k === "Enter" || k === "Backspace" || /^[a-zA-Z]$/.test(k)){
+      e.preventDefault();
+      handleKey(k === "Backspace" ? "Backspace" : k === "Enter" ? "Enter" : k.toLowerCase());
+    }
+  });
+
+  // Controls
+  document.getElementById("newBtn").addEventListener("click", startGame);
+  document.getElementById("revealBtn").addEventListener("click", ()=>setMessage("Answer: " + answer.toUpperCase(), 6000));
+
+  function startGame(){
+    pickAnswer();
+    createGrid();
+    buildKeyboard();
+    row = 0; col = 0;
+    msgEl.textContent = "";
+  }
+
+  // start on load
+  startGame();
+
+  // Expose for debugging in console (optional)
+  window._wordle = { startGame, get answer(){return answer;} };
+})();
+</script>
+</body>
+</html>
