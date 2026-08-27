@@ -14,9 +14,11 @@
     html,body{height:100%; margin:0; background:var(--bg); color:var(--text); display:flex; align-items:center; justify-content:center;}
     .game{max-width:520px; width:100%; padding:20px; box-sizing:border-box; text-align:center;}
     h1{margin:0 0 10px; font-size:20px;}
-    #board{display:grid; grid-template-rows:repeat(6,1fr); gap:8px; margin:14px 0;}
+    /* ensure the board area has a sensible height on Pages so fr rows don't collapse in some browsers */
+    #board{display:grid; grid-template-rows:repeat(6,1fr); gap:8px; margin:14px 0; min-height:430px;}
     .row{display:grid; grid-template-columns:repeat(5,1fr); gap:8px;}
-    .tile{height:64px; background:var(--tile); display:flex; align-items:center; justify-content:center; font-weight:700; font-size:28px; text-transform:uppercase; border-radius:6px; user-select:none;}
+    /* make tiles more visually distinct (adds a subtle border so they don't disappear on some dark themes) */
+    .tile{height:64px; background:var(--tile); display:flex; align-items:center; justify-content:center; font-weight:700; font-size:28px; text-transform:uppercase; border-radius:6px; user-select:none; border:1px solid rgba(255,255,255,0.03);} 
     .tile.filled{border:2px solid rgba(255,255,255,0.06);} 
     .tile.correct{background:var(--correct); color:#fff; border: none;}
     .tile.present{background:var(--present); color:#fff; border: none;}
