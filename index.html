@@ -50,12 +50,34 @@
     </div>
   </div>
 
+<!-- Load word lists (words.js will fetch the official lists and dispatch 'wordlists:loaded') -->
+<script src="/wordlists/words.js"></script>
+
 <script>
 (() => {
-  // Small sample solution/guess list for the demo (all 5-letter lowercase)
-  const WORDS = ["apple","grape","mango","peach","berry","lemon","melon","chess","table","chair","plane","train","drink","spice","sound","light","flame","brave","smile","cloud"];
-  // For validation we allow guesses from the same list in this demo.
-  const VALID = new Set(WORDS);
+  // Fallback small list if official lists haven't loaded yet
+  let WORDS = ["apple","grape","mango","peach","berry","lemon","melon","chess","table","chair","plane","train","drink","spice","sound","light","flame","brave","smile","cloud"];
+  let VALID = new Set(WORDS);
+
+  // If word lists loaded synchronously (unlikely), use them immediately
+  function applyOfficialListsIfAvailable(){
+    if(window.ANSWERS && window.ALLOWED){
+      WORDS = window.ANSWERS.slice();
+      VALID = new Set([...window.ANSWERS, ...window.ALLOWED]);
+      console.log('Using official word lists: answers=', window.ANSWERS.length, 'allowed=', window.ALLOWED.length);
+      return true;
+    }
+    return false;
+  }
+
+  // Try to apply now; if not loaded yet, listen for the event and update VALIDs
+  const usedNow = applyOfficialListsIfAvailable();
+  if(!usedNow){
+    window.addEventListener('wordlists:loaded', () => {
+      applyOfficialListsIfAvailable();
+      // We don't forcibly rebuild the UI here — the game will accept the full list for subsequent guesses.
+    }, { once: true });
+  }
 
   const ROWS = 6, COLS = 5;
   let answer = "";
@@ -67,14 +89,13 @@
   const msgEl = document.getElementById("message");
 
   function pickAnswer(){
-    answer = WORDS[Math.floor(Math.random()*WORDS.length)];
-    // console.log("answer", answer);
+    // Prefer official ANSWERS if available, otherwise fallback to WORDS
+    const pool = (window.ANSWERS && window.ANSWERS.length) ? window.ANSWERS : WORDS;
+    answer = pool[Math.floor(Math.random()*pool.length)];
   }
 
   function createGrid(){
     boardEl.innerHTML = "";
-    // FIX: Array.from mapFn must be a function. Previously we passed a string ("") which caused
-    // "string \"\" is not a function" TypeError in some browsers.
     board = Array.from({length:ROWS}, () => Array.from({length:COLS}, () => ""));
     state = Array.from({length:ROWS}, () => Array.from({length:COLS}, () => "empty"));
     for(let r=0;r<ROWS;r++){
@@ -252,8 +273,22 @@
     msgEl.textContent = "";
   }
 
-  // start on load
-  startGame();
+  // start on load: if the official lists are present we'll use them; otherwise we start with fallback
+  if(window.ANSWERS && window.ALLOWED){
+    startGame();
+  } else {
+    // start with fallback immediately, and replace VALID when wordlists load
+    startGame();
+  }
+
+  // Update VALID when lists load if needed
+  window.addEventListener('wordlists:loaded', () => {
+    if(window.ANSWERS && window.ALLOWED){
+      WORDS = window.ANSWERS.slice();
+      VALID = new Set([...window.ANSWERS, ...window.ALLOWED]);
+      console.log('Updated game to use official word lists');
+    }
+  });
 
   // Expose for debugging in console (optional)
   window._wordle = { startGame, get answer(){return answer;} };
