@@ -51,7 +51,8 @@
   </div>
 
 <!-- Load word lists (words.js will fetch the official lists and dispatch 'wordlists:loaded') -->
-<script src="/wordlists/words.js"></script>
+<!-- FIXED: use relative path so Pages serves the words.js from the same directory -->
+<script src="words.js"></script>
 
 <script>
 (() => {
